@@ -7,6 +7,7 @@ use App\Http\Responses\LoginViewResponse;
 use App\Http\Responses\RegisterSuccessResponse;
 use App\Http\Responses\RegisterViewResponse;
 use App\Models\PersonalAccessToken;
+use App\Webauthn\EnabledCredentialAssertionValidator;
 use Cose\Algorithm\ManagerFactory as CoseAlgorithmManagerFactory;
 use Cose\Algorithm\Signature\ECDSA;
 use Cose\Algorithm\Signature\EdDSA;
@@ -21,6 +22,7 @@ use Illuminate\Validation\Rules\Password;
 use Laravel\Sanctum\Sanctum;
 use LaravelWebauthn\Http\Controllers\AuthenticateController;
 use LaravelWebauthn\Services\Webauthn;
+use LaravelWebauthn\Services\Webauthn\CredentialAssertionValidator;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -34,6 +36,7 @@ class AppServiceProvider extends ServiceProvider
         Webauthn::loginViewResponseUsing(LoginViewResponse::class);
 
         $this->app->bind(AuthenticateController::class, WebauthnAuthenticateController::class);
+        $this->app->bind(CredentialAssertionValidator::class, EnabledCredentialAssertionValidator::class);
 
         $this->bindCoseAlgorithmManagerFactory();
     }

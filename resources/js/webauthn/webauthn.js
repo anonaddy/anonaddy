@@ -63,7 +63,7 @@ WebAuthn.prototype._registerCallback = function (publicKey, callback) {
     rawId: this._bufferEncode(publicKey.rawId),
     response: {
       /** @see https://www.w3.org/TR/webauthn/#authenticatorattestationresponse */
-      clientDataJSON: this._bufferEncode(publicKey.response.clientDataJSON).replace(/=/g, ''),
+      clientDataJSON: this._bufferEncodeUrl(publicKey.response.clientDataJSON),
       attestationObject: this._bufferEncode(publicKey.response.attestationObject),
     },
   }
@@ -112,11 +112,11 @@ WebAuthn.prototype._signCallback = function (publicKey, callback) {
     rawId: this._bufferEncode(publicKey.rawId),
     response: {
       /** @see https://www.w3.org/TR/webauthn/#iface-authenticatorassertionresponse */
-      authenticatorData: this._bufferEncode(publicKey.response.authenticatorData).replace(/=/g, ''),
-      clientDataJSON: this._bufferEncode(publicKey.response.clientDataJSON).replace(/=/g, ''),
-      signature: this._bufferEncode(publicKey.response.signature),
+      authenticatorData: this._bufferEncodeUrl(publicKey.response.authenticatorData),
+      clientDataJSON: this._bufferEncodeUrl(publicKey.response.clientDataJSON),
+      signature: this._bufferEncodeUrl(publicKey.response.signature),
       userHandle: publicKey.response.userHandle
-        ? this._bufferEncode(publicKey.response.userHandle)
+        ? this._bufferEncodeUrl(publicKey.response.userHandle)
         : null,
     },
   }
@@ -132,6 +132,16 @@ WebAuthn.prototype._signCallback = function (publicKey, callback) {
  */
 WebAuthn.prototype._bufferEncode = function (value) {
   return window.btoa(String.fromCharCode.apply(null, new Uint8Array(value)))
+}
+
+/**
+ * Buffer encode as unpadded base64url, which the server requires for the response members.
+ *
+ * @param {ArrayBuffer} value
+ * @return {string}
+ */
+WebAuthn.prototype._bufferEncodeUrl = function (value) {
+  return this._bufferEncode(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 /**
