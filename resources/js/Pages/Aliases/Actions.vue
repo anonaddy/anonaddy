@@ -44,8 +44,8 @@
 
         <div v-if="action === 'block_email' && senderEmail" class="pt-6">
           <p class="text-base text-grey-700 dark:text-grey-200">
-            Are you sure you want to block <b class="break-words">{{ senderEmail }}</b
-            >? Mail from this address will not reach your aliases.
+            Are you sure you want to block <b class="break-words">{{ senderEmail }}</b>? Mail from
+            this address will not reach your aliases.
           </p>
           <p v-if="blockEmailForm.errors.email" class="mt-2 text-sm text-red-600">
             {{ blockEmailForm.errors.email }}
@@ -72,9 +72,8 @@
         <div v-else-if="action === 'block_domain' && senderDomain && canBlockDomain" class="pt-6">
           <p class="text-base text-grey-700 dark:text-grey-200">
             Are you sure you want to block the whole domain
-            <b class="break-words">{{ senderDomain }}</b
-            >? This can stop a lot of mail, for example if the domain is a shared provider such as
-            gmail.com.
+            <b class="break-words">{{ senderDomain }}</b>? This can stop a lot of mail, for example
+            if the domain is a shared provider such as gmail.com.
           </p>
           <p v-if="blockDomainForm.errors.domain" class="mt-2 text-sm text-red-600">
             {{ blockDomainForm.errors.domain }}
@@ -150,8 +149,8 @@
       <template v-slot:title>Block sender email</template>
       <template v-slot:content>
         <p class="mt-4 text-grey-700 dark:text-grey-200">
-          Are you sure you want to block <b class="break-words">{{ senderEmail }}</b
-          >? Mail from this address will not reach your aliases.
+          Are you sure you want to block <b class="break-words">{{ senderEmail }}</b>? Mail from
+          this address will not reach your aliases.
         </p>
         <div class="mt-6 flex flex-col sm:flex-row gap-4">
           <button
@@ -179,9 +178,8 @@
       <template v-slot:content>
         <p class="mt-4 text-grey-700 dark:text-grey-200">
           Are you sure you want to block the whole domain
-          <b class="break-words">{{ senderDomain }}</b
-          >? This can stop a lot of mail, for example if the domain is a shared provider such as
-          gmail.com.
+          <b class="break-words">{{ senderDomain }}</b>? This can stop a lot of mail, for example if
+          the domain is a shared provider such as gmail.com.
         </p>
         <div class="mt-6 flex flex-col sm:flex-row gap-4">
           <button

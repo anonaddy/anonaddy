@@ -13,6 +13,7 @@ use App\Services\WebhookUrlGuard;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Str;
 use PhpMimeMailParser\Parser;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
@@ -1988,6 +1989,213 @@ class RulesTest extends TestCase
             'The webhook URL must be a public https address.',
             $response->json('errors')['actions.0.value'][0]
         );
+    }
+
+    #[Test]
+    public function user_can_create_a_rule_that_matches_whole_words(): void
+    {
+        $response = $this->json('POST', '/api/v1/rules', [
+            'name' => 'word rule',
+            'conditions' => [
+                [
+                    'type' => 'subject',
+                    'match' => 'contains word',
+                    'values' => ['sale', 'café'],
+                ],
+                [
+                    'type' => 'subject',
+                    'match' => 'does not contain word',
+                    'values' => ['wholesale'],
+                ],
+            ],
+            'actions' => [
+                [
+                    'type' => 'subject',
+                    'value' => 'Matched',
+                ],
+            ],
+            'operator' => 'AND',
+            'forwards' => true,
+        ]);
+
+        $response->assertStatus(201);
+        $this->assertSame('contains word', $response->json('data.conditions.0.match'));
+        $this->assertSame(['sale', 'café'], $response->json('data.conditions.0.values'));
+        $this->assertSame('does not contain word', $response->json('data.conditions.1.match'));
+    }
+
+    public static function wordSubjectConditions(): array
+    {
+        return [
+            'word between spaces' => ['contains word', 'Your sale ends today', ['sale'], true],
+            'word at the start' => ['contains word', 'sale ends today', ['sale'], true],
+            'word at the end' => ['contains word', 'Ends with sale', ['sale'], true],
+            'word beside punctuation' => ['contains word', 'Big sale!', ['sale'], true],
+            'word in parentheses' => ['contains word', 'See (sale) now', ['sale'], true],
+            'word beside a hyphen' => ['contains word', 'Check your e-mail', ['mail'], true],
+            'hyphenated value' => ['contains word', 'Check your e-mail', ['e-mail'], true],
+            'word beside an apostrophe' => ['contains word', "The cat's toy", ['cat'], true],
+            'substring of a longer word' => ['contains word', 'wholesale prices', ['sale'], false],
+            'word followed by a digit' => ['contains word', 'sale2 starts now', ['sale'], false],
+            'word preceded by a digit' => ['contains word', '2sale starts now', ['sale'], false],
+            'word followed by an underscore' => ['contains word', 'sale_now', ['sale'], false],
+            'different case' => ['contains word', 'Your Sale ends today', ['sale'], true],
+            'different case outside ascii' => ['contains word', 'CAFÉ OUVERT', ['café'], true],
+            'different case inside a longer word' => ['contains word', 'WHOLESALE prices', ['sale'], false],
+            'unicode word' => ['contains word', 'The café is open', ['café'], true],
+            'unicode word inside a longer word' => ['contains word', 'The cafés are open', ['café'], false],
+            'word followed by a combining accent' => ['contains word', "The cafe\u{0301} is open", ['cafe'], false],
+            'letter followed by a vowel sign' => ['contains word', 'किताब पढ़ो', ['क'], false],
+            'word with a vowel sign' => ['contains word', 'किताब पढ़ो', ['किताब'], true],
+            'literal plus signs' => ['contains word', 'Try c++ today', ['c++'], true],
+            'plus signs are not a pattern' => ['contains word', 'Try cxx today', ['c++'], false],
+            'literal dot' => ['contains word', 'See a.b now', ['a.b'], true],
+            'dot is not a pattern' => ['contains word', 'See axb now', ['a.b'], false],
+            'literal slash' => ['contains word', 'See a/b now', ['a/b'], true],
+            'one of several words' => ['contains word', 'A special offer inside', ['sale', 'offer'], true],
+            'none of several words' => ['contains word', 'Nothing here', ['sale', 'offer'], false],
+            'empty word' => ['contains word', 'Your sale ends today', [''], false],
+            'invalid utf-8 subject' => ['contains word', "\xFF sale", ['sale'], false],
+            'absent word' => ['does not contain word', 'wholesale prices', ['sale'], true],
+            'present word' => ['does not contain word', 'Your sale ends today', ['sale'], false],
+            'present word in a different case' => ['does not contain word', 'Your SALE ends today', ['sale'], false],
+            'one of several excluded words' => ['does not contain word', 'Your sale and offer', ['sale', 'offer'], false],
+            'none of several excluded words' => ['does not contain word', 'Nothing here', ['sale', 'offer'], true],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('wordSubjectConditions')]
+    public function word_condition_matches_a_whole_word_in_the_subject(string $match, string $subject, array $words, bool $applies): void
+    {
+        $rule = Rule::factory()->create([
+            'user_id' => $this->user->id,
+            'conditions' => [
+                [
+                    'type' => 'subject',
+                    'match' => $match,
+                    'values' => $words,
+                ],
+            ],
+            'actions' => [
+                [
+                    'type' => 'subject',
+                    'value' => 'Matched',
+                ],
+            ],
+            'operator' => 'AND',
+            'forwards' => true,
+            'replies' => false,
+            'sends' => false,
+        ]);
+
+        $alias = Alias::factory()->create([
+            'user_id' => $this->user->id,
+        ]);
+
+        $parser = $this->getParser(base_path('tests/emails/email.eml'));
+        $emailData = new EmailData($parser, 'will@anonaddy.com', 1000);
+        $emailData->subject = base64_encode($subject);
+
+        $ruleIdsAndActions = UserRuleChecker::getRuleIdsAndActionsForForwards($this->user, $emailData, $alias);
+
+        if ($applies) {
+            $this->assertArrayHasKey($rule->id, $ruleIdsAndActions);
+        } else {
+            $this->assertArrayNotHasKey($rule->id, $ruleIdsAndActions);
+        }
+    }
+
+    #[Test]
+    public function does_not_contain_word_skips_an_alias_when_any_label_is_that_word(): void
+    {
+        $sale = Label::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'sale',
+        ]);
+        $fitness = Label::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'fitness',
+        ]);
+
+        $rule = Rule::factory()->create([
+            'user_id' => $this->user->id,
+            'conditions' => [
+                [
+                    'type' => 'alias_label',
+                    'match' => 'does not contain word',
+                    'values' => ['sale'],
+                ],
+            ],
+            'actions' => [
+                [
+                    'type' => 'subject',
+                    'value' => 'Matched',
+                ],
+            ],
+            'operator' => 'AND',
+            'forwards' => true,
+            'replies' => false,
+            'sends' => false,
+        ]);
+
+        $alias = Alias::factory()->create([
+            'user_id' => $this->user->id,
+        ]);
+        $alias->labels()->attach([$sale->id, $fitness->id]);
+
+        $parser = $this->getParser(base_path('tests/emails/email.eml'));
+        $emailData = new EmailData($parser, 'will@anonaddy.com', 1000);
+
+        $ruleIdsAndActions = UserRuleChecker::getRuleIdsAndActionsForForwards($this->user, $emailData, $alias);
+
+        $this->assertArrayNotHasKey($rule->id, $ruleIdsAndActions);
+    }
+
+    #[Test]
+    public function does_not_contain_word_matches_an_alias_whose_labels_only_contain_the_word_inside_another_word(): void
+    {
+        $sales = Label::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'sales',
+        ]);
+        $fitness = Label::factory()->create([
+            'user_id' => $this->user->id,
+            'name' => 'fitness',
+        ]);
+
+        $rule = Rule::factory()->create([
+            'user_id' => $this->user->id,
+            'conditions' => [
+                [
+                    'type' => 'alias_label',
+                    'match' => 'does not contain word',
+                    'values' => ['sale'],
+                ],
+            ],
+            'actions' => [
+                [
+                    'type' => 'subject',
+                    'value' => 'Matched',
+                ],
+            ],
+            'operator' => 'AND',
+            'forwards' => true,
+            'replies' => false,
+            'sends' => false,
+        ]);
+
+        $alias = Alias::factory()->create([
+            'user_id' => $this->user->id,
+        ]);
+        $alias->labels()->attach([$sales->id, $fitness->id]);
+
+        $parser = $this->getParser(base_path('tests/emails/email.eml'));
+        $emailData = new EmailData($parser, 'will@anonaddy.com', 1000);
+
+        $ruleIdsAndActions = UserRuleChecker::getRuleIdsAndActionsForForwards($this->user, $emailData, $alias);
+
+        $this->assertArrayHasKey($rule->id, $ruleIdsAndActions);
     }
 
     protected function getParser($file)

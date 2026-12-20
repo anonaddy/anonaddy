@@ -542,8 +542,7 @@
                 >
                   <span class="font-semibold text-indigo-800 dark:text-indigo-400">{{
                     $filters.truncate(getAliasLocalPart(props.row), 60)
-                  }}</span
-                  ><span
+                  }}</span><span
                     v-if="getAliasLocalPart(props.row).length <= 60"
                     class="font-semibold text-grey-500 dark:text-grey-200"
                     >{{
@@ -1222,8 +1221,8 @@
       <template v-slot:title> Restore alias </template>
       <template v-slot:content>
         <p class="mt-4 text-grey-700 dark:text-grey-200">
-          Are you sure you want to restore <b class="break-words">{{ aliasToRestore.email }}</b
-          >? Once restored <b class="break-words">{{ aliasToRestore.email }}</b> will be
+          Are you sure you want to restore <b class="break-words">{{ aliasToRestore.email }}</b>?
+          Once restored <b class="break-words">{{ aliasToRestore.email }}</b> will be
           <b>able to forward emails again</b>.
         </p>
         <div class="mt-6 flex flex-col sm:flex-row space-y-4 sm:space-y-0 sm:space-x-4">
@@ -1278,8 +1277,8 @@
       <template v-slot:title> Delete alias </template>
       <template v-slot:content>
         <p class="mt-4 text-grey-700 dark:text-grey-200">
-          Are you sure you want to delete <b class="break-words">{{ aliasToDelete.email }}</b
-          >? You can restore it if you later change your mind. Once deleted,
+          Are you sure you want to delete <b class="break-words">{{ aliasToDelete.email }}</b>? You
+          can restore it if you later change your mind. Once deleted,
           <b class="break-words">{{ aliasToDelete.email }}</b> will
           <b>reject any emails sent to it</b>.
         </p>
@@ -1335,8 +1334,8 @@
       <template v-slot:title> Forget alias </template>
       <template v-slot:content>
         <p class="mt-4 text-grey-700 dark:text-grey-200">
-          Are you sure you want to forget <b class="break-words">{{ aliasToForget.email }}</b
-          >? Forgetting an alias will disassociate it from your account.
+          Are you sure you want to forget <b class="break-words">{{ aliasToForget.email }}</b>?
+          Forgetting an alias will disassociate it from your account.
         </p>
         <p
           v-if="sharedDomains.includes(aliasToForget.domain)"
@@ -1539,8 +1538,7 @@
           >
             <span class="font-semibold text-indigo-800 dark:text-indigo-400">{{
               newAliasExtension ? `${newAliasLocalPart}+${newAliasExtension}` : newAliasLocalPart
-            }}</span
-            ><span class="font-semibold text-grey-500 dark:text-grey-200"
+            }}</span><span class="font-semibold text-grey-500 dark:text-grey-200"
               >@{{ newAliasDomain }}</span
             >
           </button>

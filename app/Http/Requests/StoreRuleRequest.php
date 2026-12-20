@@ -152,6 +152,8 @@ class StoreRuleRequest extends FormRequest
                         'is not',
                         'contains',
                         'does not contain',
+                        'contains word',
+                        'does not contain word',
                         'starts with',
                         'does not start with',
                         'ends with',

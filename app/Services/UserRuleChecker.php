@@ -193,6 +193,7 @@ class UserRuleChecker
         return in_array($match, [
             'is not',
             'does not contain',
+            'does not contain word',
             'does not start with',
             'does not end with',
             'does not match regex',
@@ -218,6 +219,22 @@ class UserRuleChecker
     }
 
     /**
+     * Match a whole word. Word characters are Unicode letters, combining marks, numbers,
+     * and underscore, so a vowel sign or accent inside a word is not a word boundary.
+     * The needle is plain text, so punctuation in it is literal. Matching ignores case.
+     */
+    protected function containsWord(string $haystack, string $needle): bool
+    {
+        if ($needle === '' || ! mb_check_encoding($haystack, 'UTF-8') || ! mb_check_encoding($needle, 'UTF-8')) {
+            return false;
+        }
+
+        $pattern = '/(?<![\p{L}\p{M}\p{N}_])'.preg_quote($needle, '/').'(?![\p{L}\p{M}\p{N}_])/iu';
+
+        return preg_match($pattern, $haystack) === 1;
+    }
+
+    /**
      * Check if a specific condition is satisfied
      */
     protected function conditionSatisfied($variable, array $condition): bool
@@ -240,6 +257,14 @@ class UserRuleChecker
             case 'does not contain':
                 return ! $values->contains(function ($value) use ($variable) {
                     return Str::contains($variable, $value);
+                });
+            case 'contains word':
+                return $values->contains(function ($value) use ($variable) {
+                    return $this->containsWord((string) $variable, (string) $value);
+                });
+            case 'does not contain word':
+                return ! $values->contains(function ($value) use ($variable) {
+                    return $this->containsWord((string) $variable, (string) $value);
                 });
             case 'starts with':
                 return $values->contains(function ($value) use ($variable) {

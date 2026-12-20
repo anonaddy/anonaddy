@@ -1705,6 +1705,8 @@ const conditionMatchOptions = (object, key) => {
     return [
       'contains',
       'does not contain',
+      'contains word',
+      'does not contain word',
       'is exactly',
       'is not',
       'starts with',
