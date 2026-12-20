@@ -2,6 +2,7 @@
 
 namespace App\CustomMailDriver\Mime\Part;
 
+use App\CustomMailDriver\Mime\Header\RawContentIdHeader;
 use Symfony\Component\Mime\Exception\RfcComplianceException;
 use Symfony\Component\Mime\Header\Headers;
 use Symfony\Component\Mime\Part\DataPart;
@@ -164,8 +165,10 @@ class CustomDataPart extends DataPart
             try {
                 $headers->setHeaderBody('Id', 'Content-ID', $this->cid);
             } catch (RfcComplianceException) {
-                $this->cid = $this->generateContentId();
-                $headers->setHeaderBody('Id', 'Content-ID', $this->cid);
+                // IdentificationHeader clears itself before rejecting the id.
+                // Drop that empty header and keep the original value.
+                $headers->remove('Content-ID');
+                $headers->add(new RawContentIdHeader($this->cid));
             }
         }
 

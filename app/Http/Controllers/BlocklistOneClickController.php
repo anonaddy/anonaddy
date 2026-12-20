@@ -13,7 +13,7 @@ class BlocklistOneClickController extends Controller
     public function __construct()
     {
         $this->middleware('signed');
-        $this->middleware('throttle:6,1');
+        $this->middleware('throttle:6,1,blocklist-one-click');
     }
 
     public function blockEmailPost(Request $request, string $alias)

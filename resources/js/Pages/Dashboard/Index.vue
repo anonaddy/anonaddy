@@ -13,8 +13,7 @@
           >Warning</span
         >
         <div>
-          Exceeded bandwidth limit for <b>{{ month }}</b
-          >.
+          Exceeded bandwidth limit for <b>{{ month }}</b>.
         </div>
       </div>
     </div>

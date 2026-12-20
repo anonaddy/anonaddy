@@ -32,8 +32,7 @@
             >
               <span class="font-semibold text-indigo-800 dark:text-indigo-400">{{
                 getAliasLocalPart(alias)
-              }}</span
-              ><span class="font-semibold text-grey-500 dark:text-grey-200">{{
+              }}</span><span class="font-semibold text-grey-500 dark:text-grey-200">{{
                 '@' + alias.domain
               }}</span>
             </h3>

@@ -339,8 +339,9 @@
         </p>
         <p class="my-4 text-grey-700 dark:text-grey-200">
           Leave the select input empty if you would like to resend to the original recipient
-          <b v-if="failedDeliveryToResend.recipient">{{ failedDeliveryToResend.recipient.email }}</b
-          >.
+          <b v-if="failedDeliveryToResend.recipient">{{
+            failedDeliveryToResend.recipient.email
+          }}</b>.
         </p>
         <multiselect
           v-model="failedDeliveryRecipientsToResend"
