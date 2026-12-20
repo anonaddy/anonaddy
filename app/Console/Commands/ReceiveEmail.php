@@ -823,7 +823,8 @@ class ReceiveEmail extends Command
         $parser->addMiddleware(function ($mimePart, $next) {
             $part = $mimePart->getPart();
 
-            if (isset($part['headers']['from'])) {
+            // Only the outer message (part 1) determines the sender, even when other emails are attached.
+            if ($mimePart->getId() === '1' && isset($part['headers']['from'])) {
                 $value = $part['headers']['from'];
                 $value = (is_array($value)) ? $value[0] : $value;
                 $originalFromAddresses = collect();
