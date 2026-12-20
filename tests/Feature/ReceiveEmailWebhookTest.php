@@ -8,10 +8,14 @@ use App\Models\Alias;
 use App\Models\EmailData;
 use App\Models\Recipient;
 use App\Models\Rule;
+use App\Notifications\InboundEmailWebhookPaused;
 use App\Services\InboundEmailWebhookCircuit;
 use App\Services\InboundEmailWebhookDispatcher;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use PhpMimeMailParser\Parser;
 use PHPUnit\Framework\Attributes\Test;
@@ -86,6 +90,85 @@ class ReceiveEmailWebhookTest extends TestCase
                 && ! array_key_exists('headers', $job->payload);
         });
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $user->fresh()->webhook_secret);
+    }
+
+    #[Test]
+    #[TestWith([503])]
+    #[TestWith([429])]
+    #[TestWith([null])]
+    public function test_forwards_mail_and_delivers_other_webhooks_when_a_synchronous_webhook_fails(?int $status): void
+    {
+        Mail::fake();
+        Notification::fake();
+        Http::preventStrayRequests();
+        $failedUrl = 'https://1.1.1.1/failed';
+        $healthyUrl = 'https://1.1.1.1/healthy';
+        Http::fake([
+            $failedUrl => $status === null ? Http::failedConnection() : Http::response('', $status),
+            $healthyUrl => Http::response('', 204),
+        ]);
+
+        $user = $this->createUser('johndoe');
+        $domain = 'johndoe.'.config('anonaddy.domain');
+        Rule::factory()->create([
+            'user_id' => $user->id,
+            'forwards' => true,
+            'active' => true,
+            'actions' => [
+                ['type' => 'webhook', 'value' => ['url' => $failedUrl]],
+                ['type' => 'webhook', 'value' => ['url' => $healthyUrl]],
+            ],
+        ]);
+
+        $circuit = app(InboundEmailWebhookCircuit::class);
+        foreach (range(1, InboundEmailWebhookCircuit::FAILURES_BEFORE_PAUSE - 1) as $ignored) {
+            $circuit->recordFailure($user->id, $failedUrl);
+        }
+
+        $this->artisan('anonaddy:receive-email', [
+            'file' => base_path('tests/emails/email.eml'),
+            '--sender' => 'will@anonaddy.com',
+            '--recipient' => ['ebay@'.$domain],
+            '--local_part' => ['ebay'],
+            '--extension' => [''],
+            '--domain' => [$domain],
+            '--size' => '1000',
+        ])->assertExitCode(0);
+
+        $this->assertTrue($circuit->isPaused($user->id, $failedUrl));
+        Notification::assertSentToTimes($user, InboundEmailWebhookPaused::class, 1);
+        Http::assertSent(fn (Request $request): bool => $request->url() === $healthyUrl);
+        Mail::assertQueued(ForwardEmail::class, 1);
+    }
+
+    #[Test]
+    public function test_defers_mail_when_the_webhook_cannot_be_queued_for_a_worker(): void
+    {
+        Mail::fake();
+        config(['queue.default' => 'database', 'queue.connections.database.table' => 'missing_jobs']);
+
+        $user = $this->createUser('johndoe');
+        $domain = 'johndoe.'.config('anonaddy.domain');
+        Rule::factory()->create([
+            'user_id' => $user->id,
+            'forwards' => true,
+            'active' => true,
+            'actions' => [
+                ['type' => 'webhook', 'value' => ['url' => 'https://example.com/hook']],
+            ],
+        ]);
+
+        $this->artisan('anonaddy:receive-email', [
+            'file' => base_path('tests/emails/email.eml'),
+            '--sender' => 'will@anonaddy.com',
+            '--recipient' => ['ebay@'.$domain],
+            '--local_part' => ['ebay'],
+            '--extension' => [''],
+            '--domain' => [$domain],
+            '--size' => '1000',
+        ])->assertExitCode(75);
+
+        Mail::assertNotQueued(ForwardEmail::class);
     }
 
     #[Test]

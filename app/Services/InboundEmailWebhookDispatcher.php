@@ -6,7 +6,10 @@ use App\Jobs\SendInboundEmailWebhook;
 use App\Models\Alias;
 use App\Models\EmailData;
 use App\Models\User;
+use Illuminate\Queue\SyncQueue;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
+use Throwable;
 
 class InboundEmailWebhookDispatcher
 {
@@ -36,11 +39,22 @@ class InboundEmailWebhookDispatcher
                 continue;
             }
 
-            SendInboundEmailWebhook::dispatch(
-                $user->id,
-                $url,
-                InboundEmailWebhookPayload::make($alias, $emailData, $emailType, $options['include_body'], $options['include_headers']),
-            );
+            $payload = InboundEmailWebhookPayload::make($alias, $emailData, $emailType, $options['include_body'], $options['include_headers']);
+
+            try {
+                SendInboundEmailWebhook::dispatch($user->id, $url, $payload);
+            } catch (Throwable $e) {
+                // The sync queue rethrows after calling failed(). Don't make Postfix retry the email.
+                if (! Queue::connection() instanceof SyncQueue) {
+                    throw $e;
+                }
+
+                Log::warning('Synchronous inbound email webhook failed', [
+                    'user_id' => $user->id,
+                    'host' => parse_url($url, PHP_URL_HOST),
+                    'exception' => $e::class,
+                ]);
+            }
         }
     }
 }
