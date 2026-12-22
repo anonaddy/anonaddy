@@ -7,6 +7,7 @@ use App\Models\FailedDelivery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Storage;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class ParsePostfixMailLogTest extends TestCase
@@ -103,6 +104,37 @@ class ParsePostfixMailLogTest extends TestCase
 
         $this->artisan('anonaddy:parse-postfix-mail-log')->assertExitCode(0);
         $this->assertDatabaseCount('failed_deliveries', 3);
+    }
+
+    #[TestWith([''])]
+    #[TestWith(["another log entry\n"])]
+    public function test_it_reads_a_replacement_log_from_the_start_even_if_it_has_not_shrunk(string $suffix): void
+    {
+        $line = "Mar 17 10:30:00 server postfix/smtpd[12345]: NOQUEUE: reject: RCPT from unknown[1.2.3.4]: 550 5.7.1 Client host rejected; from=<s@x.com> to=<test@anonaddy.me>\n";
+        file_put_contents($this->logPath, $line);
+        $this->artisan('anonaddy:parse-postfix-mail-log')->assertExitCode(0);
+
+        Alias::factory()->create(['user_id' => $this->user->id, 'email' => 'test@anonaddy.me']);
+        $this->artisan('anonaddy:parse-postfix-mail-log')->assertExitCode(0);
+        $this->assertDatabaseCount('failed_deliveries', 0);
+
+        rename($this->logPath, Storage::disk('local')->path('mail.log.1'));
+        file_put_contents($this->logPath, $line.$suffix);
+
+        $this->artisan('anonaddy:parse-postfix-mail-log')->assertExitCode(0);
+        $this->assertDatabaseCount('failed_deliveries', 1);
+    }
+
+    public function test_it_resumes_from_a_legacy_numeric_position(): void
+    {
+        Alias::factory()->create(['user_id' => $this->user->id, 'email' => 'test@anonaddy.me']);
+
+        $line = "Mar 17 10:30:00 server postfix/smtpd[12345]: NOQUEUE: reject: RCPT from unknown[1.2.3.4]: 550 5.7.1 Client host rejected; from=<s@x.com> to=<test@anonaddy.me>\n";
+        file_put_contents($this->logPath, $line);
+        Storage::disk('local')->put('postfix_log_position.txt', (string) strlen($line));
+
+        $this->artisan('anonaddy:parse-postfix-mail-log')->assertExitCode(0);
+        $this->assertDatabaseCount('failed_deliveries', 0);
     }
 
     public function test_it_prevents_duplicate_rejections()
