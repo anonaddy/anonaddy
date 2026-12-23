@@ -43,27 +43,23 @@ class ParsePostfixMailLog extends Command
             return 1;
         }
 
-        $positionFile = 'postfix_log_position.txt';
-        $lastPosition = Storage::disk('local')->exists($positionFile)
-            ? (int) Storage::disk('local')->get($positionFile)
-            : 0;
-
-        $fileSize = filesize($logPath);
-
-        // If the file is smaller than our last position, it was likely rotated
-        if ($fileSize < $lastPosition) {
-            $lastPosition = 0;
-        }
-
-        if ($fileSize === $lastPosition) {
-            return 0;
-        }
-
         $handle = fopen($logPath, 'r');
         if (! $handle) {
             $this->error("Failed to open log file: {$logPath}");
 
             return 1;
+        }
+
+        $stat = fstat($handle);
+        $fileId = $stat['dev'].':'.$stat['ino'];
+        $positionFile = 'postfix_log_position.txt';
+        $disk = Storage::disk('local');
+        $position = json_decode($disk->get($positionFile) ?? '', true);
+
+        // Older position files contain only the byte offset.
+        $lastPosition = is_int($position) ? $position : ($position['offset'] ?? 0);
+        if (($position['file'] ?? $fileId) !== $fileId || $lastPosition > $stat['size']) {
+            $lastPosition = 0;
         }
 
         fseek($handle, $lastPosition);
@@ -168,8 +164,10 @@ class ParsePostfixMailLog extends Command
             }
         }
 
-        $newPosition = ftell($handle);
-        Storage::disk('local')->put($positionFile, (string) $newPosition);
+        $newPosition = ['file' => $fileId, 'offset' => ftell($handle)];
+        if ($newPosition !== $position) {
+            $disk->put($positionFile, json_encode($newPosition));
+        }
 
         fclose($handle);
 
