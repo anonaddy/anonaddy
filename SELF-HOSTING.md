@@ -287,9 +287,30 @@ sudo postconf myhostname
 
 You'll see warnings that the mysql-... files do not exist. You should see mail.example.com, if you don't edit `/etc/postfix/main.cf` and update the myhostname value.
 
-Open up `/etc/postfix/master.cf` and add these lines to the bottom of the file:
+Create `/etc/postfix/inbound_header_checks` to strip sender-supplied addy.io headers on port 25, even when Rspamd is unavailable:
+
+```text
+/^X-AnonAddy-(Dmarc-Allow|Authentication-Results|Spam|Should-Quarantine|Quarantine-Reason)[[:blank:]]*:/ IGNORE
+```
+
+In `/etc/postfix/master.cf`, add this indented line to the public `smtp inet` service and any other `smtpd` service accepting inbound mail. With postscreen, apply it to the `smtpd pass` service.
+
+```text
+  -o cleanup_service_name=inbound-cleanup
+```
+
+Append these services to the same file:
 
 ```
+# Strip top-level addy.io control headers on incoming mail
+inbound-cleanup unix n - n - 0 cleanup
+  -o header_checks=regexp:/etc/postfix/inbound_header_checks
+  -o mime_header_checks=
+  -o nested_header_checks=
+
+# Preserve addy.io headers on mail submitted by the local application
+127.0.0.1:10025 inet n - y - - smtpd
+
 # Pipe to addy.io application
 anonaddy unix - n n - - pipe
   flags=F user=johndoe argv=php /var/www/anonaddy/artisan anonaddy:receive-email --sender=${sender} --recipient=${recipient} --local_part=${user} --extension=${extension} --domain=${domain} --size=${size}
@@ -298,6 +319,8 @@ anonaddy unix - n n - - pipe
 policy  unix  -       n       n       -       0       spawn
   user=johndoe argv=php /var/www/anonaddy/postfix/AccessPolicy.php
 ```
+
+If you already use header checks, append your top-level maps after the new map (comma-separated, without spaces) and use your existing MIME and nested map paths in their respective overrides.
 
 Making sure to replace `johndoe` with the username of the user who will run the artisan command and also to update the /path to wherever you plan to place the web app installation. For this tutorial I'm going to use the location `/var/www/anonaddy`.
 
@@ -641,6 +664,12 @@ Let's also restart Postfix now that we have created the files for it:
 
 ```bash
 sudo service postfix restart
+```
+
+Verify that port 10025 listens only on `127.0.0.1`:
+
+```bash
+sudo ss -ltn 'sport = :10025'
 ```
 
 ## Installing Redis
@@ -1110,6 +1139,10 @@ npm run production
 ```
 
 Make sure to update the database settings, redis password and the AnonAddy variables. You can use Redis for queue, sessions and cache.
+
+For local Postfix, set `MAIL_PORT=10025` and keep `MAIL_HOST` set to the name on your SMTP certificate. Set or update the local mapping for that name (for example, `127.0.0.1 mail.example.com` in `/etc/hosts`) and verify it resolves to `127.0.0.1` on the application host. For an external relay, keep its hostname and port.
+
+On an existing installation, verify the listener before switching ports, then run `php artisan config:cache` and `php artisan queue:restart`.
 
 Also add the blocklist API variables to your `.env`:
 
